@@ -333,6 +333,23 @@ def inspect_pdf_geometry(
                             if len(stxt) >= 3 and s["size"] > 4.0:
                                 span_sizes_below_cap.append(s["size"])
 
+        # Vector drawings / table rules margin overflow check
+        worst_vec_err = None
+        for drw in page.get_drawings():
+            dr = drw.get("rect")
+            if dr is None:
+                continue
+            dw = dr.x1 - dr.x0
+            if dw < 20.0:
+                continue
+            if dr.x0 < margin_pt or dr.x1 > rect.width - margin_pt:
+                worst_vec_err = (
+                    f"[Page {i}] Vector/table rule bbox ({dr.x0:.1f},{dr.y0:.1f},{dr.x1:.1f},{dr.y1:.1f}) "
+                    f"violates {margin_pt:.0f}pt safety margin on {rect.width:.0f}x{rect.height:.0f}pt page."
+                )
+        if worst_vec_err:
+            margin_errs.append(worst_vec_err)
+
         if has_table_caption and span_sizes_below_cap:
             span_sizes_below_cap.sort()
             p25 = span_sizes_below_cap[len(span_sizes_below_cap) // 4]
@@ -365,9 +382,13 @@ def inspect_pdf_geometry(
                     )
             if blist:
                 y0_last, y1_last, txt_last = blist[-1]
-                if y1_last > rect.height - 80.0 and re.match(r"^(?:[IVX]+\.|[A-Z]\.)\s+[A-Z]", txt_last) and len(txt_last) < 70:
+                if (
+                    y1_last > rect.height * 0.55
+                    and re.match(r"^(?:S-[IVX]+\.|[IVX]+\.|[A-Z]\.|\d+(?:\.\d+)*\.?)\s+[A-Z]", txt_last)
+                    and len(txt_last) < 85
+                ):
                     orphan_errs.append(
-                        f"[Page {i} col {col+1}] Orphan heading at bottom of column: '{txt_last[:40]}'."
+                        f"[Page {i} col {col+1}] Orphan heading at bottom of column: '{txt_last[:45]}'."
                     )
 
         # Cross-column gutter intrusion check (left-column block colliding with right-column block at same y)
